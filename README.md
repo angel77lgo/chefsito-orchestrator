@@ -34,6 +34,9 @@ migraciones automáticamente e inicia el worker y el scheduler de Celery. El
 backend crea el bucket `chefsito` cuando se sube el primer archivo. La web queda
 en <http://localhost:5174> y la API en
 <http://localhost:8001> (documentación: <http://localhost:8001/api/docs>).
+Desde otra máquina de la red, usa la IP del host:
+`http://<IP_DEL_HOST>:5174` para la web y `http://<IP_DEL_HOST>:8001` para la
+API.
 
 El proxy de Vite dirige `/api` al servicio `assistant`; la configuración de
 proxy del repositorio web no se modifica. Los puertos de PostgreSQL, Redis y
