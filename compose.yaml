@@ -1,5 +1,21 @@
 name: chefsito-dev
 
+x-assistant-env: &assistant-env
+  DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-chefsito_dev_password}@db:5432/${POSTGRES_DB:-chefsito-db-dev}
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-chefsito-dev-key-change-me}
+  DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
+  ALLOWED_HOSTS: "*"
+  LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  CELERY_BROKER_URL: redis://redis:6379/0
+  CELERY_RESULT_BACKEND: redis://redis:6379/1
+  MANUAL_MEAL_EVENTS_REDIS_URL: redis://redis:6379/0
+  MINIO_ENDPOINT: minio:9000
+  MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+  MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+  MINIO_BUCKET: chefsito
+  MINIO_SECURE: "False"
+
 services:
   db:
     image: postgres:17-alpine
@@ -24,52 +40,18 @@ services:
       retries: 12
 
   minio:
-    image: minio/minio:latest
-    command: server /data
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     volumes:
       - minio_data:/data
 
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      - minio
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        until mc alias set local http://minio:9000
-        "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do sleep 2; done;
-        mc mb --ignore-existing local/chefsito
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
-    restart: "no"
-
   assistant:
-    build:
-      context: ../chefsito-assistant
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-chefsito_dev_password}@db:5432/${POSTGRES_DB:-chefsito-db-dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-chefsito-dev-key-change-me}
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
-      ALLOWED_HOSTS: "*"
-      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      MANUAL_MEAL_EVENTS_REDIS_URL: redis://redis:6379/0
-      MINIO_ENDPOINT: minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      MINIO_BUCKET: chefsito
-      MINIO_SECURE: "False"
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-    command: >-
-      sh -c 'python manage.py migrate --noinput &&
-      python manage.py runserver 0.0.0.0:8000'
+    build: ../chefsito-assistant
+    environment: *assistant-env
+    command: sh -c "python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000"
     ports:
       - "${API_PORT:-8001}:8000"
     depends_on:
@@ -77,40 +59,20 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
+      minio:
+        condition: service_started
 
   celery-worker:
-    build:
-      context: ../chefsito-assistant
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-chefsito_dev_password}@db:5432/${POSTGRES_DB:-chefsito-db-dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-chefsito-dev-key-change-me}
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
-      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
-      LLM_API_KEY: ${LLM_API_KEY:-}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      MANUAL_MEAL_EVENTS_REDIS_URL: redis://redis:6379/0
-      MINIO_ENDPOINT: minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      MINIO_BUCKET: chefsito
-      MINIO_SECURE: "False"
+    build: ../chefsito-assistant
+    environment: *assistant-env
     command: celery -A config worker --loglevel=info
     depends_on:
       assistant:
         condition: service_started
 
   celery-beat:
-    build:
-      context: ../chefsito-assistant
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-chefsito_dev_password}@db:5432/${POSTGRES_DB:-chefsito-db-dev}
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-chefsito-dev-key-change-me}
-      DJANGO_DEBUG: ${DJANGO_DEBUG:-True}
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    build: ../chefsito-assistant
+    environment: *assistant-env
     command: celery -A config beat --loglevel=info
     depends_on:
       assistant:
@@ -123,9 +85,7 @@ services:
       - ../chefsito-web:/app
       - web_node_modules:/app/node_modules
       - ./vite.orchestrator.config.ts:/app/vite.orchestrator.config.ts:ro
-    command: >-
-      sh -c 'npm ci && npm run dev -- --host 0.0.0.0 --port 5173
-      --config vite.orchestrator.config.ts'
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0 --port 5173 --config vite.orchestrator.config.ts"
     ports:
       - "${WEB_PORT:-5174}:5173"
     depends_on:

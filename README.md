@@ -29,9 +29,10 @@ cp .env.example .env
 docker compose up --build
 ```
 
-La primera ejecución crea PostgreSQL con la base `chefsito-db-dev`, prepara el
-bucket `chefsito`, aplica las migraciones automáticamente e inicia el worker y
-el scheduler de Celery. La web queda en <http://localhost:5174> y la API en
+La primera ejecución crea PostgreSQL con la base `chefsito-db-dev`, aplica las
+migraciones automáticamente e inicia el worker y el scheduler de Celery. El
+backend crea el bucket `chefsito` cuando se sube el primer archivo. La web queda
+en <http://localhost:5174> y la API en
 <http://localhost:8001> (documentación: <http://localhost:8001/api/docs>).
 
 El proxy de Vite dirige `/api` al servicio `assistant`; la configuración de
@@ -58,3 +59,6 @@ entorno. No lo ejecutes si quieres conservarlos.
 está ignorado por Git, y cambia las credenciales antes de exponer servicios en
 una red. No uses estos valores por defecto en producción. `LLM_PROVIDER=mock`
 permite iniciar sin API key; añade `LLM_API_KEY` para configurar un proveedor.
+
+Las dependencias usan imágenes públicas: PostgreSQL y Redis de Docker Hub,
+MinIO de Chainguard y Node.js de Docker Hub.
